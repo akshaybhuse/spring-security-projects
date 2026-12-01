@@ -1,5 +1,6 @@
 package com.akshay.config;
 
+import com.akshay.filter.AppFilter;
 import com.akshay.service.CustomerService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -12,14 +13,17 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 @Configuration
 public class AppSecurityConfig {
 
     private final CustomerService customerService;
+    private final AppFilter appFilter;
 
-    public AppSecurityConfig(CustomerService customerService) {
+    public AppSecurityConfig(CustomerService customerService, AppFilter appFilter) {
         this.customerService = customerService;
+        this.appFilter = appFilter;
     }
 
     @Bean
@@ -43,25 +47,38 @@ public class AppSecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity httpSecurity) {
 
-        return httpSecurity.csrf(
+        return httpSecurity
+                //Disables CSRF protection,
+                // appropriate for your stateless API assuming JWT is sent through the Authorization header, not cookies.
+                .csrf(
                         (csrf) -> csrf.disable())
 
+                //Configures endpoint authorization rules.
                 .authorizeHttpRequests(
                         (authorizeHttpRequest) -> authorizeHttpRequest
+
+                                //Specifies which endpoints the rules apply to
                                 .requestMatchers("/api/register", "/api/login")
+
+                                //Allows access without authentication
                                 .permitAll()
-                                .anyRequest()
-                                .authenticated())
 
-                .sessionManagement(
-                        session -> session
-                                .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                                //Requires authentication for all remaining endpoints
+                                .anyRequest().authenticated())
 
+                .sessionManagement(session -> session
+
+                        //Prevents Spring Security from using HTTP sessions to maintain authentication
+                        .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+
+                //Registers your custom authentication provider.
                 .authenticationProvider(authenticationProvider())
 
                 //This filter will extract the JWT from the request header,
                 // validate it and set the authenticated user in the SecurityContextHolder.
+                .addFilterBefore(appFilter, UsernamePasswordAuthenticationFilter.class)
 
+                //Builds the SecurityFilterChain object
                 .build();
 
     }
